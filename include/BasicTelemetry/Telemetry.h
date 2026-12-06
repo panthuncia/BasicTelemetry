@@ -254,7 +254,19 @@ private:
     struct Impl;
     alignas(std::max_align_t) std::byte m_storage[256]{};
     Impl* m_impl{};
+    // The scope hook's answer at entry: only a scope whose entry the hook accepted reports its exit.
+    const Callsite* m_hooked{};
 };
+
+/**
+ * @brief Called at every Scope's entry (a_enter true) and, for scopes whose entry it returned true for, at their exit, on the
+ * scope's own thread. It runs whether or not a session captures, so an external profiler can follow scopes by name (for example
+ * to sample only inside one). It must be cheap and must not throw: it runs inside every instrumented scope.
+ */
+using ScopeHook = bool (*)(const Callsite& callsite, bool enter) noexcept;
+
+/** @brief Installs the scope hook, or removes it with nullptr. A scope open while it changes reports its exit to the new hook. */
+void SetScopeHook(ScopeHook hook) noexcept;
 
 class Frame
 {

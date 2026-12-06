@@ -818,8 +818,21 @@ struct Scope::Impl
     bool hasValue{};
 };
 
+namespace
+{
+    std::atomic<ScopeHook> g_scopeHook{ nullptr };
+}
+
+void SetScopeHook(ScopeHook hook) noexcept
+{
+    g_scopeHook.store(hook, std::memory_order_release);
+}
+
 Scope::Scope(const Callsite& callsite) noexcept
 {
+    if (const auto hook = g_scopeHook.load(std::memory_order_acquire); hook && hook(callsite, true)) {
+        m_hooked = &callsite;
+    }
     auto* state = AcceptingState();
     if (!state) {
         return;
@@ -859,6 +872,11 @@ Scope::Scope(const Callsite& callsite) noexcept
 
 Scope::~Scope()
 {
+    if (m_hooked) {
+        if (const auto hook = g_scopeHook.load(std::memory_order_acquire)) {
+            hook(*m_hooked, false);
+        }
+    }
     if (!m_impl) {
         return;
     }
