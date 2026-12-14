@@ -928,7 +928,7 @@ Scope::~Scope()
             }
         }
         const bool retainStall = m_impl->state->config.retainStallEvents
-            && nonRunningNs >= m_impl->state->config.stallEventThresholdNs;
+            && (m_impl->state->config.stallEventsCountBusyTime ? inclusiveNs : nonRunningNs) >= m_impl->state->config.stallEventThresholdNs;
         if (m_impl->traceSelected && (m_impl->state->config.mode == CaptureMode::Trace || retainStall)) {
             const auto maximumEvents = m_impl->state->config.mode == CaptureMode::Trace
                 ? m_impl->state->config.maximumTraceEvents

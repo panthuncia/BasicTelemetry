@@ -44,6 +44,8 @@ struct SessionConfig
     bool measureThreadCpuTime{ false };
     bool retainStallEvents{ false };
     std::uint64_t stallEventThresholdNs{ 4'000'000 };
+    // Holds the threshold against a scope's whole time, not only the time its thread did not run.
+    bool stallEventsCountBusyTime{ false };
     std::size_t maximumStallEvents{ 100'000 };
     std::unordered_map<std::string, std::string> metadata;
     std::vector<SamplingTargetConfig> samplingTargets;
