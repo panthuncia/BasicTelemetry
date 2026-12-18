@@ -2,9 +2,10 @@
 
 // Per-thread tallies of scopes: each TallyScope's count, total and longest time on each thread, recorded only while
 // tallies are on. While on, a TallyScope is also a BasicTelemetry Scope, so a session sees the same extents.
-// While off, a TallyScope costs one relaxed load. The BasicTelemetry Scope is not opened then, because its constructor
-// reads the session through an atomic shared pointer, which takes a lock.
-// The callsite must outlive the tallies: TakeTallies reads its name.
+// While off, a TallyScope costs one relaxed load. The BasicTelemetry Scope is not opened then, which skips its scope hook
+// and its session lookup (a thread-local read and an acquire load per scope), so a host can leave tally zones in hot code.
+// A host that wants its tally zones in a session outside tally phases keeps tallies on for the session's length.
+// The callsite must outlive the tallies: TakeTallies reads its name. BT_TALLY_ZONE (Tracy.h) declares one per zone.
 
 #include <BasicTelemetry/Telemetry.h>
 
@@ -63,6 +64,17 @@ struct TallyRow
     std::uint64_t count = 0, totalNs = 0, maxNs = 0;
     std::uint64_t topLevelNs = 0;  // time with no other tally scope open on the thread, so these add up to its tallied time
 };
+
+/**
+ * @brief A static Callsite for a string-literal name, one per expansion, as an expression. For a TallyScope whose extent
+ * is not a block, for example `std::optional<TallyScope> phase; phase.emplace(BT_TALLY_SITE("Update::Skin"));` and later
+ * `phase.reset()` or another emplace.
+ */
+#define BT_TALLY_SITE(name) \
+    ([]() noexcept -> const ::basic_telemetry::Callsite& { \
+        static const ::basic_telemetry::Callsite _btTallySite{ name }; \
+        return _btTallySite; \
+    }())
 
 /** @brief Clears every thread's tallies. */
 void ResetTallies();

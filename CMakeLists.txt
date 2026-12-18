@@ -19,9 +19,11 @@ if(BASICTELEMETRY_BUILD_ARTIFACTS)
 endif()
 
 add_library(BasicTelemetryCore STATIC
+    src/ProcessMemory.cpp
     src/Sampling.cpp
     src/Tallies.cpp
     src/Telemetry.cpp
+    src/UProfWindow.cpp
 )
 add_library(BasicTelemetry::Core ALIAS BasicTelemetryCore)
 set_target_properties(BasicTelemetryCore PROPERTIES EXPORT_NAME Core)

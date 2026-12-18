@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BasicTelemetry/Tallies.h>
 #include <BasicTelemetry/Telemetry.h>
 #include <tracy/Tracy.hpp>
 
@@ -14,6 +15,21 @@
 #define BT_ZONE_NAMED(variable, name) \
     BASIC_TELEMETRY_SCOPE(name); \
     ZoneNamedN(variable, name, true)
+
+// A tally zone: a Tracy zone, and while tallies record (talliesRecording) a TallyScope, which is also a BasicTelemetry
+// Scope. Outside tally phases it costs one relaxed load on top of Tracy, so it suits hot code where BT_ZONE_SCOPE's
+// per-scope session lookup would show. name must be a string literal: the callsite keeps a view of it.
+#define BT_TALLY_ZONE(name) \
+    static const ::basic_telemetry::Callsite BASIC_TELEMETRY_JOIN(_btTallySite, __LINE__){ name }; \
+    const ::basic_telemetry::TallyScope BASIC_TELEMETRY_JOIN(_btTallyScope, __LINE__){ BASIC_TELEMETRY_JOIN(_btTallySite, __LINE__) }; \
+    ZoneScopedN(name)
+
+// BT_TALLY_ZONE with a named Tracy zone (for ZoneTextV and the like), which records only while active is true. The tally
+// scope does not read active.
+#define BT_TALLY_ZONE_NAMED(variable, name, active) \
+    static const ::basic_telemetry::Callsite BASIC_TELEMETRY_JOIN(_btTallySite, __LINE__){ name }; \
+    const ::basic_telemetry::TallyScope BASIC_TELEMETRY_JOIN(_btTallyScope, __LINE__){ BASIC_TELEMETRY_JOIN(_btTallySite, __LINE__) }; \
+    ZoneNamedN(variable, name, active)
 
 #define BT_ZONE_TEXT(text, size) \
     do { \

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -68,6 +69,34 @@ void TalliesNestAndClear()
     assert(o->maxNs <= o->totalNs && n->maxNs <= n->totalNs);
     // Taking the tallies clears them.
     assert(TakeTallies().empty());
+}
+
+const Callsite& SiteFromOneExpansion()
+{
+    return BT_TALLY_SITE("tally.site.once");
+}
+
+// BT_TALLY_SITE keeps one callsite per expansion, and an optional TallyScope can end before its block and switch sites.
+void TallySiteScopesWithoutABlock()
+{
+    assert(&SiteFromOneExpansion() == &SiteFromOneExpansion());
+    assert(SiteFromOneExpansion().name == "tally.site.once");
+    ResetTallies();
+    talliesRecording.store(true);
+    for (int i = 0; i < 2; ++i) {
+        std::optional<TallyScope> phase;
+        phase.emplace(BT_TALLY_SITE("tally.site.first"));
+        phase.emplace(BT_TALLY_SITE("tally.site.second"));
+        phase.reset();
+    }
+    talliesRecording.store(false);
+    const auto rows = TakeTallies();
+    const std::uint32_t self = OnlyThread(rows, "tally.site.first");
+    const TallyRow* first = Find(rows, "tally.site.first", self);
+    const TallyRow* second = Find(rows, "tally.site.second", self);
+    assert(first && second);
+    assert(first->count == 2 && second->count == 2);
+    assert(first->topLevelNs == first->totalNs && second->topLevelNs == second->totalNs);
 }
 
 void TalliesPerThread()
@@ -214,6 +243,7 @@ int main()
 {
     TalliesRecordOnlyWhileOn();
     TalliesNestAndClear();
+    TallySiteScopesWithoutABlock();
     TalliesPerThread();
     ResetClearsTallies();
     BudgetCountsNothingBeforeItsThreadIsClaimed();
