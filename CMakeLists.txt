@@ -5,8 +5,13 @@ project(BasicTelemetry VERSION 1.0.0 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-option(BASICTELEMETRY_BUILD_TESTS "Build BasicTelemetry tests" ON)
-option(BASICTELEMETRY_BUILD_TOOLS "Build the basic-telemetry command-line tool" ON)
+# Tests and tools: by default only when this is the project being configured. A host that wants them sets these before adding it.
+set(_basictelemetry_top_level OFF)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(_basictelemetry_top_level ON)
+endif()
+option(BASICTELEMETRY_BUILD_TESTS "Build BasicTelemetry tests" ${_basictelemetry_top_level})
+option(BASICTELEMETRY_BUILD_TOOLS "Build the basic-telemetry command-line tool" ${_basictelemetry_top_level})
 option(BASICTELEMETRY_ENABLE_TRACY "Build Tracy integration" ON)
 option(BASICTELEMETRY_BUILD_ARTIFACTS "Build JSON/SQLite artifact storage" ON)
 
