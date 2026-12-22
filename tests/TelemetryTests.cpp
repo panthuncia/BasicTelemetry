@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cmath>
 #include <filesystem>
+#include <latch>
 #include <memory>
 #include <memory_resource>
 #include <string>
@@ -379,14 +380,19 @@ void ConcurrentSnapshots()
         .maximumTraceEvents = 100'000,
     });
     std::atomic<bool> stop{};
+    // The snapshots begin once every thread records: on a busy PC a new thread may not run for a while.
+    std::latch recording(threadCount);
     std::vector<std::thread> workers;
     workers.reserve(threadCount);
     for (std::size_t threadIndex = 0; threadIndex < threadCount; ++threadIndex) {
-        workers.emplace_back([&stop] {
+        workers.emplace_back([&stop, &recording] {
             static const Callsite callsite("snapshot.concurrent");
+            { Scope scope(callsite); }
+            recording.count_down();
             while (!stop.load(std::memory_order_relaxed)) Scope scope(callsite);
         });
     }
+    recording.wait();
     for (std::size_t index = 0; index < 100; ++index) {
         const auto snapshot = session.Snapshot();
         assert(snapshot.droppedContendedScopeSamples == 0);
