@@ -12,6 +12,7 @@
 #include <latch>
 #include <memory>
 #include <memory_resource>
+#include <random>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -160,7 +161,8 @@ void AllocationOwnership()
 
 void MemoryResourceAndArtifacts()
 {
-    const auto output = std::filesystem::temp_directory_path() / "basic-telemetry-tests";
+    // Its own folder: two builds may run their tests at the same time.
+    const auto output = std::filesystem::temp_directory_path() / ("basic-telemetry-tests-" + std::to_string(std::random_device{}()));
     std::error_code ignored;
     std::filesystem::remove_all(output, ignored);
     auto sink = MakeArtifactSink({ .outputDirectory = output });
