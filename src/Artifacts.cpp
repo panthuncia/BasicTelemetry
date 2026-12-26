@@ -4,6 +4,7 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <exception>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -72,6 +73,13 @@ json DistributionJson(const DistributionSnapshot& distribution)
     };
 }
 
+// Recorded names and texts can carry non-UTF-8 bytes (game paths in a legacy code page, a text cut inside a character): replace
+// them rather than throw, since this runs from Session's destructor.
+std::string Dump(const json& value, int indent = -1)
+{
+    return value.dump(indent, ' ', false, json::error_handler_t::replace);
+}
+
 bool WriteJson(const std::filesystem::path& path, const json& value, std::string& error)
 {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
@@ -79,9 +87,7 @@ bool WriteJson(const std::filesystem::path& path, const json& value, std::string
         error = "failed to open " + path.string();
         return false;
     }
-    // Recorded names can carry non-UTF-8 bytes (game paths in a legacy code page): replace them rather than throw, since this
-    // runs from Session's destructor.
-    output << value.dump(2, ' ', false, json::error_handler_t::replace) << '\n';
+    output << Dump(value, 2) << '\n';
     if (!output) {
         error = "failed to write " + path.string();
         return false;
@@ -399,7 +405,7 @@ SELECT * FROM frames WHERE warmup = 0 ORDER BY duration_ns DESC;
         sqlite3_bind_int(frameStatement.Get(), 3, frame.warmup ? 1 : 0);
         sqlite3_bind_int64(frameStatement.Get(), 4, frame.startNs);
         sqlite3_bind_int64(frameStatement.Get(), 5, frame.durationNs);
-        BindText(frameStatement.Get(), 6, json(frame.dimensions).dump());
+        BindText(frameStatement.Get(), 6, Dump(json(frame.dimensions)));
         if (!StepAndReset(frameStatement.Get(), error)) {
             return false;
         }
@@ -528,7 +534,12 @@ public:
 
     void OnSessionEnd(const SessionSnapshot& snapshot) override
     {
-        (void)WriteArtifacts(snapshot, m_options, &m_error);
+        // Runs from Session's destructor, where an exception would end the program.
+        try {
+            (void)WriteArtifacts(snapshot, m_options, &m_error);
+        } catch (const std::exception& exception) {
+            m_error = exception.what();
+        }
     }
 
     [[nodiscard]] std::string Error() const override
@@ -679,14 +690,14 @@ bool WriteArtifacts(
     {
         std::ofstream output(options.outputDirectory / "frames.jsonl", std::ios::binary | std::ios::trunc);
         for (const auto& frame : snapshot.frames) {
-            output << json{
+            output << Dump(json{
                 { "frame_id", frame.id },
                 { "name", frame.name },
                 { "warmup", frame.warmup },
                 { "start_ns", frame.startNs },
                 { "duration_ns", frame.durationNs },
                 { "dimensions", frame.dimensions },
-            }.dump() << '\n';
+            }) << '\n';
         }
         if (!output) {
             error = "failed to write frames.jsonl";
@@ -702,7 +713,7 @@ bool WriteArtifacts(
     if (!snapshot.events.empty() || snapshot.mode == CaptureMode::Trace) {
         std::ofstream output(options.outputDirectory / "events.jsonl", std::ios::binary | std::ios::trunc);
         for (const auto& event : snapshot.events) {
-            output << json{
+            output << Dump(json{
                 { "type", "scope" },
                 { "event_id", event.eventId },
                 { "scope_id", event.scopeId },
@@ -716,10 +727,10 @@ bool WriteArtifacts(
                 { "non_running_ns", event.nonRunningNs },
                 { "text", event.text },
                 { "value", event.hasValue ? json(event.value) : json(nullptr) },
-            }.dump() << '\n';
+            }) << '\n';
         }
         for (const auto& allocation : snapshot.allocations) {
-            output << json{
+            output << Dump(json{
                 { "type", "allocation" },
                 { "allocation_id", allocation.allocationId },
                 { "domain", DomainName(allocation.domain) },
@@ -730,7 +741,7 @@ bool WriteArtifacts(
                 { "allocated_at_ns", allocation.allocatedAtNs },
                 { "freed_at_ns", allocation.freedAtNs },
                 { "freed_scope_event_id", allocation.freedScopeEventId },
-            }.dump() << '\n';
+            }) << '\n';
         }
         if (!output) {
             error = "failed to write events.jsonl";

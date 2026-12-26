@@ -91,10 +91,21 @@ struct DistributionData
         minimum = oldCount == 0 ? other.minimum : std::min(minimum, other.minimum);
         maximum = std::max(maximum, other.maximum);
         if (capacity == 0) return;
-        for (const auto sample : other.samples) {
-            if (samples.size() < capacity) samples.push_back(sample);
-            else samples[static_cast<std::size_t>((oldCount + samples.size()) % capacity)] = sample;
+        // Each side keeps a share of the room in proportion to its count, so that the percentiles describe every thread.
+        auto mine = samples.size();
+        auto theirs = other.samples.size();
+        if (mine + theirs > capacity) {
+            const auto share = static_cast<double>(other.count) / static_cast<double>(count) * static_cast<double>(capacity);
+            theirs = std::min(theirs, static_cast<std::size_t>(share + 0.5));
+            mine = std::min(mine, capacity - theirs);
+            theirs = std::min(other.samples.size(), capacity - mine);
         }
+        // Evenly spaced over what a side kept. The source is never before the destination, so thinning in place is safe.
+        for (std::size_t index = 0; index < mine; ++index) samples[index] = samples[index * samples.size() / mine];
+        samples.resize(mine);
+        samples.reserve(mine + theirs);
+        for (std::size_t index = 0; index < theirs; ++index)
+            samples.push_back(other.samples[index * other.samples.size() / theirs]);
     }
 };
 
